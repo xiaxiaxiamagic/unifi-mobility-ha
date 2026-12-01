@@ -24,6 +24,7 @@ def test_umr_industrial_eu_1_17_11_sample() -> None:
     assert sensor_values["data_remaining"] == 750000000
     assert sensor_values["data_usage_percent"] == 25.0
     assert sensor_values["network_type"] == "LTE"
+    assert sensor_values["serving_technology"] == "lte"
     assert binary_values == {
         "connectivity": True,
         "sim_present": True,
@@ -46,5 +47,6 @@ def test_umr_legacy_field_aliases() -> None:
     assert sensor_values["data_limit"] == 1000
     assert sensor_values["data_remaining"] == 600
     assert sensor_values["network_type"] == "LTE"
+    assert sensor_values["serving_technology"] == "lte"
     assert binary_values["connectivity"] is True
     assert binary_values["poe_passthrough"] is False

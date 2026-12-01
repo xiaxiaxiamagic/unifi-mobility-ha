@@ -26,6 +26,7 @@ from homeassistant.util import dt as dt_util
 from .coordinator import UnifiMobilityCoordinator
 from .entity import UnifiMobilityEntity
 from .parser import (
+    SERVING_TECHNOLOGIES,
     as_int,
     billing_date,
     data_limit,
@@ -34,6 +35,8 @@ from .parser import (
     data_usage_percent,
     days_until_billing,
     first,
+    infer_serving_technology,
+    serving_technology_attributes,
 )
 
 
@@ -41,6 +44,8 @@ from .parser import (
 class MobilitySensorDescription(SensorEntityDescription):
     value_fn: Callable[[dict[str, Any]], Any]
     section: str | None = None
+    attributes_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+    always_add: bool = False
 
 
 def path(section: str, *keys: str) -> Callable[[dict[str, Any]], Any]:
@@ -201,6 +206,16 @@ SENSORS = (
         ),
     ),
     MobilitySensorDescription(
+        key="serving_technology",
+        translation_key="serving_technology",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(SERVING_TECHNOLOGIES),
+        icon="mdi:radio-tower",
+        value_fn=infer_serving_technology,
+        attributes_fn=serving_technology_attributes,
+        always_add=True,
+    ),
+    MobilitySensorDescription(
         key="iccid",
         translation_key="iccid",
         icon="mdi:sim",
@@ -323,7 +338,9 @@ async def async_setup_entry(
             description.section is None
             or coordinator.section_available(description.section)
         )
-        and description.value_fn(coordinator.data) is not None
+        and (
+            description.always_add or description.value_fn(coordinator.data) is not None
+        )
     )
 
 
@@ -354,8 +371,22 @@ class MobilitySensor(UnifiMobilityEntity, SensorEntity):
         return value
 
     @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Expose the readings behind an inferred state, when this sensor has any."""
+        attributes_fn = self.entity_description.attributes_fn
+        if attributes_fn is None:
+            return None
+        return attributes_fn(self.coordinator.data)
+
+    @property
     def available(self) -> bool:
         section = self.entity_description.section
-        return super().available and (
-            section is None or self.coordinator.section_available(section)
-        )
+        if not super().available:
+            return False
+        if section is not None and not self.coordinator.section_available(section):
+            return False
+        # Created before evidence exists. A later poll fills the state;
+        # until then it stays unavailable instead of being omitted forever.
+        if self.entity_description.always_add:
+            return self.native_value is not None
+        return True

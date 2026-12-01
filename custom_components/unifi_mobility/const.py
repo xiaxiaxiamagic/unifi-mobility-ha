@@ -30,6 +30,7 @@ ENTITY_KEYS = {
         "client_count",
         "signal_quality",
         "network_type",
+        "serving_technology",
         "iccid",
         "imei",
         "lte_model",

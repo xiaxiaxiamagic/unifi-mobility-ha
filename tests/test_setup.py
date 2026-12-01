@@ -16,6 +16,7 @@ class FakeCoordinator:
     def __init__(self, data, sections) -> None:
         self.data = data
         self.sections = sections
+        self.last_update_success = True
 
     def section_available(self, section: str) -> bool:
         return section in self.sections
@@ -35,7 +36,39 @@ async def test_sensor_setup_uses_detected_capabilities() -> None:
     )
     added = []
     await setup_sensors(None, entry, lambda entities: added.extend(entities))
-    assert [entity.entity_description.key for entity in added] == ["firmware"]
+    assert [entity.entity_description.key for entity in added] == [
+        "firmware",
+        "serving_technology",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_serving_technology_waits_for_a_later_poll() -> None:
+    """An empty first poll must not omit the sensor permanently."""
+    coordinator = FakeCoordinator({"low": {"fw": "1.2.3"}}, {"low"})
+    entry = SimpleNamespace(
+        runtime_data=coordinator,
+        unique_id="device",
+        title="UMR",
+        data={"host": "192.0.2.1"},
+    )
+    added = []
+    await setup_sensors(None, entry, lambda entities: added.extend(entities))
+    sensor = next(
+        entity
+        for entity in added
+        if entity.entity_description.key == "serving_technology"
+    )
+    assert sensor.native_value is None
+    assert sensor.available is False
+    coordinator.data = {
+        "low": {"fw": "1.2.3", "lte_mode": "umts"},
+        "high": {"lte_mode": "umts", "rx_channel": 250, "tx_channel": 18250},
+        "status": {"lte": {"band": "eutran-1"}},
+    }
+    coordinator.sections = {"low", "high", "status"}
+    assert sensor.native_value == "lte"
+    assert sensor.available is True
 
 
 @pytest.mark.asyncio
